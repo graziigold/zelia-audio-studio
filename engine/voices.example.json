@@ -1,0 +1,53 @@
+{
+  "version": "1.0.0",
+  "project": "ZELIA",
+  "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+  "language": "Portuguese",
+  "sample_rate": 24000,
+  "voices": [
+    {
+      "voice_id": "voice_01",
+      "name": "Voz de exemplo 1",
+      "persona": "neutra",
+      "relationship": "generic",
+      "reference_audio": "references/voice_01/reference.wav",
+      "generated_audio": "generated/voice_01/output.wav",
+      "reference_text": "",
+      "authorized_for_voice_cloning": false,
+      "x_vector_only_mode": false
+    },
+    {
+      "voice_id": "voice_02",
+      "name": "Voz de exemplo 2",
+      "persona": "neutra",
+      "relationship": "generic",
+      "reference_audio": "references/voice_02/reference.wav",
+      "generated_audio": "generated/voice_02/output.wav",
+      "reference_text": "",
+      "authorized_for_voice_cloning": false,
+      "x_vector_only_mode": false
+    },
+    {
+      "voice_id": "voice_03",
+      "name": "Voz de exemplo 3",
+      "persona": "neutra",
+      "relationship": "generic",
+      "reference_audio": "references/voice_03/reference.wav",
+      "generated_audio": "generated/voice_03/output.wav",
+      "reference_text": "",
+      "authorized_for_voice_cloning": false,
+      "x_vector_only_mode": false
+    },
+    {
+      "voice_id": "voice_04",
+      "name": "Voz de exemplo 4",
+      "persona": "neutra",
+      "relationship": "generic",
+      "reference_audio": "references/voice_04/reference.wav",
+      "generated_audio": "generated/voice_04/output.wav",
+      "reference_text": "",
+      "authorized_for_voice_cloning": false,
+      "x_vector_only_mode": true
+    }
+  ]
+}

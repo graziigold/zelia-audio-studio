@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f0e7">
+  <title>ZELIA Audio Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">Z</span>
+      <span>ZELIA <small>Audio Studio</small></span>
+    </a>
+    <span class="local-status"><i></i> Ambiente local</span>
+  </header>
+
+  <main class="workspace">
+    <section class="intro">
+      <span class="eyebrow">LABORATÓRIO DE ÁUDIO</span>
+      <h1>Dê voz à <em>ZELIA.</em></h1>
+      <p>Experimente as vozes, teste mensagens e avalie a experiência sonora dos contextos de segurança.</p>
+    </section>
+
+    <section class="studio-grid">
+      <div class="panel configuration">
+        <div class="panel-heading">
+          <div>
+            <span class="step">01</span>
+            <h2>Configuração</h2>
+          </div>
+          <span class="muted">Escolha sua experiência</span>
+        </div>
+
+        <label for="voice">Voz</label>
+        <div id="voice-options" class="voice-options">
+          <p class="loading">Carregando vozes...</p>
+        </div>
+
+        <div class="field">
+          <label for="context">Contexto</label>
+          <select id="context">
+            <option value="">Selecione um contexto</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="preset">Mensagem predefinida</label>
+          <select id="preset" disabled>
+            <option value="">Selecione um preset</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="message">Texto para geração</label>
+          <textarea id="message" rows="6" maxlength="1200"
+            placeholder="Selecione um preset ou escreva uma mensagem para testar a voz..."></textarea>
+          <div class="character-count"><span id="char-count">0</span>/1200</div>
+        </div>
+
+        <div id="variable-fields"></div>
+
+        <button id="generate" class="generate-button" disabled>
+          <span>Gerar áudio</span>
+          <span aria-hidden="true">↗</span>
+        </button>
+        <p id="feedback" class="feedback" role="status"></p>
+      </div>
+
+      <aside class="panel preview">
+        <div class="panel-heading">
+          <div>
+            <span class="step">02</span>
+            <h2>Resultado</h2>
+          </div>
+          <span class="muted">Prévia de áudio</span>
+        </div>
+
+        <div class="audio-placeholder" id="audio-placeholder">
+          <div class="sound-icon">♫</div>
+          <h3>Sua voz aparecerá aqui</h3>
+          <p>Configure uma voz e uma mensagem para gerar seu primeiro áudio.</p>
+        </div>
+
+        <div id="audio-result" hidden>
+          <div class="sound-icon">♫</div>
+          <h3>Áudio gerado</h3>
+          <audio id="audio-player" controls></audio>
+          <a id="download-audio" class="download-link" download="zelia-audio.wav">
+            Baixar áudio
+          </a>
+        </div>
+
+        <div class="privacy-note">
+          <span>◈</span>
+          <p>Ambiente local de experimentação. Utilize apenas vozes autorizadas e mensagens adequadas aos testes do projeto.</p>
+        </div>
+      </aside>
+    </section>
+
+    <footer>
+      <span>ZELIA Audio Studio</span>
+      <span>Desenvolvido para experimentação de áudio contextual</span>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

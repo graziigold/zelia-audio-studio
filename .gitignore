@@ -1,0 +1,34 @@
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Sistema operacional e editor
+.DS_Store
+.vscode/
+
+# Arquivos de ambiente e credenciais
+.env
+.env.*
+!.env.example
+
+# Áudios gerados
+engine/generated/**
+!engine/generated/.gitkeep
+
+# Áudios de referência e dados biométricos
+engine/references/
+
+# Catálogo real de vozes: contém dados pessoais
+engine/voices.json
+
+# Permitir somente o catálogo de exemplo
+!engine/voices.example.json
