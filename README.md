@@ -6,7 +6,6 @@
   <p>Estúdio de áudio contextual da plataforma ZÉLIA</p>
 </div>
 
-# ZELIA Audio Studio
 
 Aplicação independente para desenvolvimento, testes e geração de mensagens de áudio do módulo contextual da ZELIA.
 
