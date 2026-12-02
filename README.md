@@ -1,3 +1,11 @@
+<div align="center">
+  <img src="assets/zelia-wordmark-blue.svg" alt="ZÉLIA" width="230">
+
+  <h1>ZELIA Audio Studio</h1>
+
+  <p>Estúdio de áudio contextual da plataforma ZÉLIA</p>
+</div>
+
 # ZELIA Audio Studio
 
 Aplicação independente para desenvolvimento, testes e geração de mensagens de áudio do módulo contextual da ZELIA.
