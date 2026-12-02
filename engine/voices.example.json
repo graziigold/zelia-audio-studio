@@ -47,7 +47,7 @@
       "generated_audio": "generated/voice_04/output.wav",
       "reference_text": "",
       "authorized_for_voice_cloning": false,
-      "x_vector_only_mode": true
+      "x_vector_only_mode": false
     }
   ]
 }

@@ -32,3 +32,5 @@ engine/voices.json
 
 # Permitir somente o catálogo de exemplo
 !engine/voices.example.json
+
+.venv312/

@@ -1,53 +1,245 @@
 """API local independente do ZELIA Audio Studio."""
+
 from __future__ import annotations
+
+import hmac
+from contextlib import asynccontextmanager
+import logging
 import sys
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
+
+from app.core.config import settings
+
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 ENGINE_DIR = PROJECT_DIR / "engine"
 WEB_DIR = PROJECT_DIR / "web"
+
 sys.path.insert(0, str(ENGINE_DIR))
+
 from app.catalog import CATALOG_VERSION, get_preset, list_presets, render_text
+from app.integrations.audio_worker import AudioWorkerError
 from voice_manager import get_voice, list_voices
-app = FastAPI(title="ZELIA Audio Studio", version="1.0.0", description="Ambiente local independente para testes de voz e mensagens da ZELIA.")
+
+
+logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings.validate()
+    yield
+
+
+limiter = Limiter(key_func=get_remote_address)
+
+app = FastAPI(
+    title="ZELIA Audio Studio",
+    version="1.0.0",
+    description="Ambiente local independente para testes de voz e mensagens da ZELIA.",
+    lifespan=lifespan,
+)
+
+
+app.state.limiter = limiter
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler,
+)
+
+@app.middleware("http")
+async def authenticate_api(request: Request, call_next):
+    if request.url.path.startswith("/api/"):
+        secret = settings.api_secret_key
+
+        if not secret:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Autenticação da API não configurada."},
+            )
+
+        expected = f"Bearer {secret}"
+        received = request.headers.get("authorization", "")
+
+        if not hmac.compare_digest(received, expected):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Não autorizado."},
+            )
+
+    return await call_next(request)
+
+
 class GenerateRequest(BaseModel):
     voice_id: str = Field(min_length=1, max_length=40)
     text: str = Field(min_length=1, max_length=1200)
+
+
 class PresetGenerateRequest(BaseModel):
     voice_id: str = Field(min_length=1, max_length=40)
     preset_id: str = Field(pattern=r"^(0[1-9]|1[0-6])$")
     variables: dict[str, str] = Field(default_factory=dict)
+
+
 @app.get("/api/voices")
-def voices() -> dict[str, Any]:
-    return {"voices": [{"voice_id":v["voice_id"],"name":v["name"],"persona":v["persona"],"relationship":v["relationship"]} for v in list_voices() if v.get("authorized_for_voice_cloning") is True]}
+@limiter.limit("60/minute")
+def voices(request: Request) -> dict[str, Any]:
+    return {
+        "voices": [
+            {
+                "voice_id": voice["voice_id"],
+                "name": voice["name"],
+                "persona": voice["persona"],
+                "relationship": voice["relationship"],
+            }
+            for voice in list_voices()
+            if voice.get("authorized_for_voice_cloning") is True
+        ]
+    }
+
+
 @app.get("/api/presets")
-def presets() -> dict[str, Any]:
-    return {"catalog_version":CATALOG_VERSION,"presets":list_presets()}
+@limiter.limit("60/minute")
+def presets(request: Request) -> dict[str, Any]:
+    return {
+        "catalog_version": CATALOG_VERSION,
+        "presets": list_presets(),
+    }
+
+
 def generate(voice_id: str, text: str) -> FileResponse:
-    try: voice=get_voice(voice_id)
-    except ValueError: raise HTTPException(status_code=404,detail="Voz não encontrada.") from None
-    if voice.get("authorized_for_voice_cloning") is not True: raise HTTPException(status_code=403,detail="Voz não autorizada.")
-    if not text.strip(): raise HTTPException(status_code=422,detail="Digite uma mensagem.")
     try:
-        from tts_service import generate_audio
-        output_path=generate_audio(voice_id=voice_id,text=text.strip())
-    except Exception as exc:
-        raise HTTPException(status_code=503,detail=f"Não foi possível gerar o áudio ({type(exc).__name__}).") from None
-    return FileResponse(path=output_path,media_type="audio/wav",filename=f"zelia_{voice_id}.wav",headers={"Cache-Control":"no-store, no-cache, must-revalidate, private","Pragma":"no-cache","X-Content-Type-Options":"nosniff"},background=BackgroundTask(output_path.unlink,missing_ok=True))
+        voice = get_voice(voice_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=404,
+            detail="Voz não encontrada.",
+        ) from None
+
+    if voice.get("authorized_for_voice_cloning") is not True:
+        raise HTTPException(
+            status_code=403,
+            detail="Voz não autorizada.",
+        )
+
+    if not text.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Digite uma mensagem.",
+        )
+
+    try:
+        from tts_service import (
+            AudioGenerationBusyError,
+            generate_audio,
+        )
+
+        output_path = generate_audio(
+            voice_id=voice_id,
+            text=text.strip(),
+        )
+
+    except PermissionError:
+        raise HTTPException(
+            status_code=403,
+            detail="A voz não possui autorização para esta operação.",
+        ) from None
+
+    except AudioGenerationBusyError:
+        raise HTTPException(
+            status_code=503,
+            detail="Serviço de áudio ocupado. Tente novamente em instantes.",
+            headers={"Retry-After": "2"},
+        ) from None
+
+    except AudioWorkerError:
+        raise HTTPException(
+            status_code=503,
+            detail="Serviço de áudio indisponível no momento.",
+        ) from None
+
+    except ValueError:
+        raise HTTPException(
+            status_code=502,
+            detail="O serviço de áudio retornou uma resposta inválida.",
+        ) from None
+
+    except OSError:
+        logger.exception("Falha operacional durante a geração de áudio.")
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível concluir a geração do áudio.",
+        ) from None
+
+    except Exception:
+        logger.exception("Erro inesperado durante a geração de áudio.")
+        raise HTTPException(
+            status_code=500,
+            detail="Ocorreu um erro interno ao gerar o áudio.",
+        ) from None
+
+    return FileResponse(
+        path=output_path,
+        media_type="audio/wav",
+        filename=f"zelia_{voice_id}.wav",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+        background=BackgroundTask(
+            output_path.unlink,
+            missing_ok=True,
+        ),
+    )
+
+
 @app.post("/api/generate")
-def generate_custom(payload: GenerateRequest) -> FileResponse: return generate(payload.voice_id,payload.text)
+@limiter.limit("5/minute")
+def generate_custom(request: Request, payload: GenerateRequest) -> FileResponse:
+    return generate(payload.voice_id, payload.text)
+
+
 @app.post("/api/generate-preset")
-def generate_preset(payload: PresetGenerateRequest) -> FileResponse:
-    preset=get_preset(payload.preset_id)
-    if preset is None: raise HTTPException(status_code=404,detail="Preset não encontrado.")
-    try: text=render_text(preset,payload.variables)
-    except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from None
-    return generate(payload.voice_id,text)
+@limiter.limit("5/minute")
+def generate_preset(request: Request, payload: PresetGenerateRequest) -> FileResponse:
+    preset = get_preset(payload.preset_id)
+
+    if preset is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Preset não encontrado.",
+        )
+
+    try:
+        text = render_text(preset, payload.variables)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from None
+
+    return generate(payload.voice_id, text)
+
+
 @app.get("/health")
-def health() -> dict[str,str]: return {"status":"ok","service":"ZELIA Audio Studio"}
-app.mount("/",StaticFiles(directory=str(WEB_DIR),html=True),name="audio-studio")
+def health() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "service": "ZELIA Audio Studio",
+    }
+
+
+app.mount(
+    "/",
+    StaticFiles(directory=str(WEB_DIR), html=True),
+    name="audio-studio",
+)
