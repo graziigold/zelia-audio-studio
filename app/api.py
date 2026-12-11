@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 from contextlib import asynccontextmanager
 import logging
 import sys
@@ -19,6 +20,11 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.core.config import settings
+from app.services.geographic_context import (
+    GeographicContextError,
+    GeographicContextService,
+)
+from app.services.dynamic_context import DynamicContextBuilder
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 ENGINE_DIR = PROJECT_DIR / "engine"
@@ -58,22 +64,34 @@ app.add_exception_handler(
 @app.middleware("http")
 async def authenticate_api(request: Request, call_next):
     if request.url.path.startswith("/api/"):
-        secret = settings.api_secret_key
+        client_host = (
+            request.client.host
+            if request.client
+            else ""
+        )
 
-        if not secret:
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Autenticação da API não configurada."},
-            )
+        try:
+            is_loopback = ipaddress.ip_address(client_host).is_loopback
+        except ValueError:
+            is_loopback = False
 
-        expected = f"Bearer {secret}"
-        received = request.headers.get("authorization", "")
+        if not is_loopback:
+            secret = settings.api_secret_key
 
-        if not hmac.compare_digest(received, expected):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Não autorizado."},
-            )
+            if not secret:
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": "Autenticação da API não configurada."},
+                )
+
+            expected = f"Bearer {secret}"
+            received = request.headers.get("authorization", "")
+
+            if not hmac.compare_digest(received, expected):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Não autorizado."},
+                )
 
     return await call_next(request)
 
@@ -87,6 +105,11 @@ class PresetGenerateRequest(BaseModel):
     voice_id: str = Field(min_length=1, max_length=40)
     preset_id: str = Field(pattern=r"^(0[1-9]|1[0-6])$")
     variables: dict[str, str] = Field(default_factory=dict)
+
+
+class LocationContextRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
 
 
 @app.get("/api/voices")
@@ -200,6 +223,58 @@ def generate(voice_id: str, text: str) -> FileResponse:
             missing_ok=True,
         ),
     )
+
+
+@app.post("/api/location-context")
+@limiter.limit("10/minute")
+async def location_context(
+    request: Request,
+    payload: LocationContextRequest,
+) -> dict[str, Any]:
+
+    service = GeographicContextService()
+
+    try:
+        geographic_context = await service.resolve(
+            payload.latitude,
+            payload.longitude,
+        )
+
+        nearby_places = await service.find_nearby(
+            payload.latitude,
+            payload.longitude,
+            limit=10,
+        )
+
+        dynamic_context = DynamicContextBuilder.build(
+            geographic_context,
+            nearby_places,
+        )
+
+        candidates = [
+            {
+                "name": place["name"],
+                "distance": place["distance"],
+                "address": place["address"],
+            }
+            for place in nearby_places
+            if (
+                place.get("name")
+                and isinstance(place.get("distance"), (int, float))
+                and place["distance"] <= 2000
+            )
+        ]
+
+        return {
+            "context": dynamic_context,
+            "candidates": candidates,
+        }
+
+    except GeographicContextError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        ) from None
 
 
 @app.post("/api/generate")

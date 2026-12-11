@@ -57,6 +57,17 @@ class Settings:
 
     api_secret_key: str = os.getenv("API_SECRET_KEY", "")
 
+    # Contexto geográfico - Geoapify
+    geoapify_api_key: str = os.getenv("GEOAPIFY_API_KEY", "")
+
+    geoapify_timeout_seconds: float = get_float(
+        "GEOAPIFY_TIMEOUT_SECONDS", "10"
+    )
+
+    geoapify_places_radius_meters: int = get_int(
+        "GEOAPIFY_PLACES_RADIUS_METERS", "1000"
+    )
+
     tts_model_id: str = os.getenv(
         "TTS_MODEL_ID",
         "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
@@ -65,6 +76,16 @@ class Settings:
     tts_language: str = os.getenv("TTS_LANGUAGE", "Portuguese")
 
     def validate(self) -> None:
+        if not 1 <= self.geoapify_timeout_seconds <= 30:
+            raise ValueError(
+                "GEOAPIFY_TIMEOUT_SECONDS deve estar entre 1 e 30."
+            )
+
+        if not 100 <= self.geoapify_places_radius_meters <= 5000:
+            raise ValueError(
+                "GEOAPIFY_PLACES_RADIUS_METERS deve estar entre 100 e 5000."
+            )
+
         if self.app_env not in {
             "development",
             "testing",

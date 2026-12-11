@@ -6,6 +6,7 @@ const state = {
   selectedVoice: null,
   selectedPreset: null,
   audioUrl: null,
+  confirmedLocation: null,
 };
 
 const elements = {
@@ -129,6 +130,7 @@ function loadSelectedPreset() {
     (preset) => preset.id === presetId
   ) || null;
 
+  state.confirmedLocation = null;
   elements.variables.innerHTML = '';
 
   if (!state.selectedPreset) return;
@@ -151,8 +153,14 @@ function loadSelectedPreset() {
     input.type = 'text';
     input.id = `variable-${variable.name}`;
     input.dataset.variable = variable.name;
-    input.placeholder = 'Informe o ponto de referência';
+    input.placeholder = state.selectedPreset.id === '02'
+      ? 'Selecione uma referência encontrada'
+      : 'Informe o ponto de referência';
     input.required = variable.required;
+
+    if (state.selectedPreset.id === '02' && variable.name === 'PONTO_REFERENCIA') {
+      input.readOnly = true;
+    }
 
     input.style.width = '100%';
     input.style.height = '46px';
@@ -164,7 +172,173 @@ function loadSelectedPreset() {
     elements.variables.appendChild(wrapper);
   });
 
+  if (state.selectedPreset.id === '02') {
+    addLocationSearch();
+  }
+
   updateCount();
+}
+
+function addLocationSearch() {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'field location-search';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Usar minha localização';
+
+  const results = document.createElement('div');
+  results.className = 'location-results';
+  results.setAttribute('aria-live', 'polite');
+
+  function confirmCandidate(candidate) {
+    const field = elements.variables.querySelector(
+      '[data-variable="PONTO_REFERENCIA"]'
+    );
+
+    if (!field) return;
+
+    field.value = candidate.name;
+    state.confirmedLocation = candidate;
+
+    results.replaceChildren();
+
+    const confirmation = document.createElement('p');
+    confirmation.textContent =
+      `Referência confirmada: ${candidate.name}`;
+
+    results.appendChild(confirmation);
+    setFeedback('Ponto de referência confirmado.');
+  }
+
+  function showAlternatives(candidates) {
+    results.replaceChildren();
+
+    const instruction = document.createElement('p');
+    instruction.textContent = 'Escolha outra referência próxima:';
+    results.appendChild(instruction);
+
+    candidates.forEach((candidate) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.textContent =
+        `${candidate.name} · ${candidate.distance} m`;
+
+      option.addEventListener('click', () => {
+        confirmCandidate(candidate);
+      });
+
+      results.appendChild(option);
+    });
+  }
+
+  button.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      results.textContent =
+        'Seu navegador não oferece suporte à localização.';
+      return;
+    }
+
+    button.disabled = true;
+    state.confirmedLocation = null;
+
+    const field = elements.variables.querySelector(
+      '[data-variable="PONTO_REFERENCIA"]'
+    );
+    if (field) field.value = '';
+
+    results.textContent =
+      'Aguardando sua autorização e buscando referências próximas...';
+
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      try {
+        const response = await fetch(`${API}/api/location-context`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.detail ||
+            'Não foi possível identificar referências próximas.'
+          );
+        }
+
+        const candidates = data.candidates || [];
+
+        if (!candidates.length) {
+          results.textContent =
+            'Não encontramos referências próximas. Você pode tentar novamente.';
+          return;
+        }
+
+        const suggestedName = data.context?.reference_point;
+
+        const suggested = candidates.find(
+          (candidate) => candidate.name === suggestedName
+        ) || candidates[0];
+
+        results.replaceChildren();
+
+        const title = document.createElement('p');
+        title.textContent = 'Encontramos uma possível referência:';
+
+        const suggestion = document.createElement('p');
+        suggestion.textContent =
+          `${suggested.name} · aproximadamente ${suggested.distance} m`;
+
+        const confirmButton = document.createElement('button');
+        confirmButton.type = 'button';
+        confirmButton.textContent = 'Confirmar referência';
+        confirmButton.addEventListener('click', () => {
+          confirmCandidate(suggested);
+        });
+
+        const alternativesButton = document.createElement('button');
+        alternativesButton.type = 'button';
+        alternativesButton.textContent = 'Escolher outro ponto';
+        alternativesButton.addEventListener('click', () => {
+          showAlternatives(candidates);
+        });
+
+        results.append(
+          title,
+          suggestion,
+          confirmButton,
+          alternativesButton
+        );
+
+      } catch (error) {
+        results.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }, (error) => {
+      const messages = {
+        1: 'A localização não foi autorizada. Permita o acesso e tente novamente.',
+        2: 'Não foi possível obter sua localização. Tente novamente.',
+        3: 'A solicitação expirou. Tente novamente.',
+      };
+
+      results.textContent = messages[error.code] ||
+        'Não foi possível acessar sua localização.';
+
+      button.disabled = false;
+    }, {
+      enableHighAccuracy: false,
+      timeout: 15000,
+      maximumAge: 0,
+    });
+  });
+
+  wrapper.append(button, results);
+  elements.variables.appendChild(wrapper);
 }
 
 function collectVariables() {
@@ -204,6 +378,24 @@ async function generateAudio() {
 
   const usePreset = Boolean(state.selectedPreset);
   const variables = collectVariables();
+
+  if (usePreset && state.selectedPreset.id === '02') {
+    const field = elements.variables.querySelector(
+      '[data-variable="PONTO_REFERENCIA"]'
+    );
+
+    if (
+      !state.confirmedLocation ||
+      !field ||
+      field.value !== state.confirmedLocation.name
+    ) {
+      setFeedback(
+        'Busque e confirme um ponto de referência antes de gerar o áudio.',
+        'error'
+      );
+      return;
+    }
+  }
 
   if (usePreset) {
     const missing = state.selectedPreset.variables.find(
