@@ -90,6 +90,7 @@ def production_settings(**overrides):
         "app_env": "production",
         "audio_worker_url": "https://worker.example.com",
         "audio_worker_token": "w" * 40,
+        "runpod_api_key": "r" * 32,
         "api_secret_key": "s" * 40,
     }
     values.update(overrides)
