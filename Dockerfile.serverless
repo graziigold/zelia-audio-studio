@@ -7,38 +7,28 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TTS_MODEL_ID=Qwen/Qwen3-TTS-12Hz-1.7B-Base \
     TTS_LANGUAGE=Portuguese \
     PORT=8002 \
-    ZELIA_VOLUME_PATH=/workspace \
-    HF_HOME=/workspace/huggingface \
-    HF_HUB_CACHE=/workspace/huggingface/hub \
-    HF_ASSETS_CACHE=/workspace/huggingface/assets
+    PORT_HEALTH=8002 \
+    HEALTH_CHECK_PATH=/ping \
+    ZELIA_VOLUME_PATH=/runpod-volume \
+    HF_HOME=/runpod-volume/huggingface \
+    HF_HUB_CACHE=/runpod-volume/huggingface/hub \
+    HF_ASSETS_CACHE=/runpod-volume/huggingface/assets
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 \
-    python3-pip \
-    python3-venv \
-    sox \
-    libsox-fmt-all \
-    libsndfile1 \
-    ffmpeg \
-    ca-certificates \
+    python3 python3-pip python3-venv sox libsox-fmt-all libsndfile1 ffmpeg ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
-
 WORKDIR /app
 
 COPY requirements-runpod.txt /app/requirements-runpod.txt
-
-RUN pip install --upgrade pip setuptools wheel \
-    && pip install -r requirements-runpod.txt
+RUN pip install --upgrade pip setuptools wheel && pip install -r requirements-runpod.txt
 
 COPY workers /app/workers
 COPY engine /app/engine
 COPY entrypoint.serverless.sh /app/entrypoint.serverless.sh
-
 RUN chmod +x /app/entrypoint.serverless.sh
 
 EXPOSE 8002
-
 ENTRYPOINT ["/app/entrypoint.serverless.sh"]
