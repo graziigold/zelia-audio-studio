@@ -1,0 +1,74 @@
+name: Validate ZELIA Audio Studio Serverless
+
+on:
+  push:
+    branches:
+      - fix/runpod-load-balancer
+    paths:
+      - 'app/**'
+      - 'engine/**'
+      - 'workers/**'
+      - 'tests/**'
+      - 'requirements*.txt'
+      - 'Dockerfile.serverless'
+      - 'entrypoint.serverless.sh'
+      - '.github/workflows/validate-serverless.yml'
+  pull_request:
+    branches:
+      - feat/serverless-ghcr
+    paths:
+      - 'app/**'
+      - 'engine/**'
+      - 'workers/**'
+      - 'tests/**'
+      - 'requirements*.txt'
+      - 'Dockerfile.serverless'
+      - 'entrypoint.serverless.sh'
+      - '.github/workflows/validate-serverless.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      - name: Run test suite
+        run: pytest -q
+
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Serverless image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.serverless
+          platforms: linux/amd64
+          push: false
+          tags: zelia-audio-studio-serverless:validation
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
