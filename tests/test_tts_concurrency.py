@@ -1,8 +1,9 @@
 import threading
 
+import numpy as np
 import pytest
 
-from app import api  # Garante a inclusão de engine no caminho de importação.
+from app import api  # noqa: F401
 import tts_service
 
 
@@ -10,7 +11,6 @@ import tts_service
 def mocked_voice(monkeypatch, tmp_path):
     reference = tmp_path / "reference.wav"
     reference.write_bytes(b"reference")
-
     monkeypatch.setattr(
         tts_service,
         "get_authorized_voice",
@@ -19,29 +19,22 @@ def mocked_voice(monkeypatch, tmp_path):
             "x_vector_only_mode": False,
         },
     )
-    monkeypatch.setattr(
-        tts_service,
-        "get_reference_audio",
-        lambda voice_id: reference,
-    )
+    monkeypatch.setattr(tts_service, "get_reference_audio", lambda voice_id: reference)
     monkeypatch.setattr(tts_service, "GENERATED_DIR", tmp_path / "generated")
-
     return tmp_path
 
 
-def test_second_generation_is_rejected_while_first_is_running(
-    monkeypatch, mocked_voice
-):
+def test_second_generation_is_rejected_while_first_is_running(monkeypatch, mocked_voice):
     started = threading.Event()
     release = threading.Event()
     result = []
 
-    def slow_worker(**kwargs):
+    def slow_model(**kwargs):
         started.set()
         assert release.wait(timeout=5)
-        return b"RIFF0000WAVE"
+        return np.ones(160, dtype=np.float32), 24000
 
-    monkeypatch.setattr(tts_service, "request_audio", slow_worker)
+    monkeypatch.setattr(tts_service, "run_qwen", slow_model)
 
     def first_generation():
         try:
@@ -51,10 +44,8 @@ def test_second_generation_is_rejected_while_first_is_running(
 
     thread = threading.Thread(target=first_generation)
     thread.start()
-
     try:
         assert started.wait(timeout=5)
-
         with pytest.raises(tts_service.AudioGenerationBusyError):
             tts_service.generate_audio("bruna", "Segunda mensagem")
     finally:
@@ -67,23 +58,18 @@ def test_second_generation_is_rejected_while_first_is_running(
     assert result[0].is_file()
 
 
-def test_semaphore_is_released_after_generation_error(
-    monkeypatch, mocked_voice
-):
-    def failing_worker(**kwargs):
+def test_semaphore_is_released_after_generation_error(monkeypatch, mocked_voice):
+    def failing_model(**kwargs):
         raise RuntimeError("Falha simulada")
 
-    monkeypatch.setattr(tts_service, "request_audio", failing_worker)
-
-    with pytest.raises(RuntimeError, match="Falha simulada"):
+    monkeypatch.setattr(tts_service, "run_qwen", failing_model)
+    with pytest.raises(tts_service.AudioGenerationError):
         tts_service.generate_audio("bruna", "Mensagem")
 
     monkeypatch.setattr(
         tts_service,
-        "request_audio",
-        lambda **kwargs: b"RIFF0000WAVE",
+        "run_qwen",
+        lambda **kwargs: (np.ones(160, dtype=np.float32), 24000),
     )
-
     output = tts_service.generate_audio("bruna", "Nova mensagem")
-
     assert output.is_file()
