@@ -1,4 +1,4 @@
-"""API local independente do ZELIA Audio Studio."""
+"""API de áudio integrada à aplicação principal da ZELIA."""
 
 from __future__ import annotations
 
