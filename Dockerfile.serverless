@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TTS_LANGUAGE=Portuguese \
     PORT=8002 \
     PORT_HEALTH=8002 \
-    HEALTH_CHECK_PATH=/ping \
+    HEALTH_CHECK_PATH=/health \
     ZELIA_VOLUME_PATH=/runpod-volume \
     HF_HOME=/runpod-volume/huggingface \
     HF_HUB_CACHE=/runpod-volume/huggingface/hub \
@@ -22,11 +22,13 @@ RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 WORKDIR /app
 
+COPY requirements.txt /app/requirements.txt
 COPY requirements-runpod.txt /app/requirements-runpod.txt
-RUN pip install --upgrade pip setuptools wheel && pip install -r requirements-runpod.txt
+RUN pip install --upgrade pip setuptools wheel && pip install -r requirements.txt -r requirements-runpod.txt
 
-COPY workers /app/workers
+COPY app /app/app
 COPY engine /app/engine
+COPY workers /app/workers
 COPY entrypoint.serverless.sh /app/entrypoint.serverless.sh
 RUN chmod +x /app/entrypoint.serverless.sh
 
