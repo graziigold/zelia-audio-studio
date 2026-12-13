@@ -1,14 +1,17 @@
 import json
+import os
 from pathlib import Path
 from typing import Any, TypedDict
 
 
 BASE_DIR = Path(__file__).resolve().parent
-CATALOG_PATH = BASE_DIR / "voices.json"
+DATA_DIR = Path(os.getenv("ZELIA_DATA_DIR", "/runpod-volume/zelia-audio"))
+CATALOG_PATH = DATA_DIR / "voices.json"
+BUNDLED_CATALOG_PATH = BASE_DIR / "voices.json"
 EXAMPLE_CATALOG_PATH = BASE_DIR / "voices.example.json"
 
-REFERENCES_DIR = BASE_DIR / "references"
-GENERATED_DIR = BASE_DIR / "generated"
+REFERENCES_DIR = DATA_DIR / "references"
+GENERATED_DIR = Path(os.getenv("ZELIA_GENERATED_DIR", "/tmp/zelia-audio/generated"))
 
 
 class Voice(TypedDict):
@@ -63,15 +66,13 @@ def _validate_voice(voice: Any, index: int) -> None:
 
 def load_catalog() -> dict[str, Any]:
     """Carrega e valida o catálogo local ou o catálogo de exemplo."""
-    catalog_path = (
-        CATALOG_PATH if CATALOG_PATH.is_file() else EXAMPLE_CATALOG_PATH
+    catalog_path = next(
+        (path for path in (CATALOG_PATH, BUNDLED_CATALOG_PATH, EXAMPLE_CATALOG_PATH) if path.is_file()),
+        None,
     )
 
-    if not catalog_path.is_file():
-        raise FileNotFoundError(
-            "Catálogo de vozes não encontrado. "
-            "Verifique se engine/voices.example.json está presente."
-        )
+    if catalog_path is None:
+        raise FileNotFoundError("Catálogo de vozes não encontrado no volume persistente.")
 
     with catalog_path.open("r", encoding="utf-8") as file:
         catalog = json.load(file)
@@ -138,7 +139,7 @@ def _resolve_voice_path(
         raise ValueError(f"Caminho absoluto não permitido: {field}")
 
     allowed_root = allowed_directory.resolve()
-    resolved_path = (BASE_DIR / relative_path).resolve()
+    resolved_path = (DATA_DIR / relative_path).resolve()
 
     try:
         resolved_path.relative_to(allowed_root)
