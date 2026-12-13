@@ -3,6 +3,7 @@ name: Build and publish ZELIA Audio Studio Serverless image
 on:
   push:
     branches:
+      - main
       - feat/serverless-ghcr
     paths:
       - 'Dockerfile.serverless'
