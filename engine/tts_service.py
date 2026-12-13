@@ -3,6 +3,7 @@ from pathlib import Path
 from uuid import uuid4
 from threading import BoundedSemaphore
 
+from app.core.config import settings
 from voice_manager import get_authorized_voice, get_reference_audio
 from workers.qwen_worker.model import generate_audio as run_qwen
 
@@ -36,7 +37,7 @@ def generate_audio(voice_id: str, text: str) -> Path:
             reference_audio=reference_audio,
             text=text.strip(),
             reference_text=voice["reference_text"],
-            language="Portuguese",
+            language=settings.tts_language,
             x_vector_only_mode=voice["x_vector_only_mode"],
         )
     except (FileNotFoundError, RuntimeError, OSError) as exc:
