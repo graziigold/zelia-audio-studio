@@ -139,7 +139,8 @@ def _resolve_voice_path(
         raise ValueError(f"Caminho absoluto não permitido: {field}")
 
     allowed_root = allowed_directory.resolve()
-    resolved_path = (DATA_DIR / relative_path).resolve()
+    path_base = DATA_DIR if field == "reference_audio" else GENERATED_DIR.parent
+    resolved_path = (path_base / relative_path).resolve()
 
     try:
         resolved_path.relative_to(allowed_root)
