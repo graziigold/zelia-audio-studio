@@ -26,15 +26,6 @@ def get_float(name: str, default: str) -> float:
 @dataclass(frozen=True)
 class Settings:
     app_env: str = os.getenv("APP_ENV", "development")
-    audio_worker_url: str = os.getenv("AUDIO_WORKER_URL", "").rstrip("/")
-    audio_worker_token: str = os.getenv("AUDIO_WORKER_TOKEN", "")
-    # Credencial do gateway RunPod; distinta do segredo interno do worker.
-    runpod_api_key: str = os.getenv("RUNPOD_API_KEY", "")
-    audio_worker_connect_timeout_seconds: float = get_float("AUDIO_WORKER_CONNECT_TIMEOUT_SECONDS", "10")
-    audio_worker_read_timeout_seconds: float = get_float("AUDIO_WORKER_READ_TIMEOUT_SECONDS", "60")
-    audio_worker_write_timeout_seconds: float = get_float("AUDIO_WORKER_WRITE_TIMEOUT_SECONDS", "30")
-    audio_worker_max_upload_bytes: int = get_int("AUDIO_WORKER_MAX_UPLOAD_BYTES", "10485760")
-    audio_worker_max_response_bytes: int = get_int("AUDIO_WORKER_MAX_RESPONSE_BYTES", "52428800")
     api_secret_key: str = os.getenv("API_SECRET_KEY", "")
     geoapify_api_key: str = os.getenv("GEOAPIFY_API_KEY", "")
     geoapify_timeout_seconds: float = get_float("GEOAPIFY_TIMEOUT_SECONDS", "10")
@@ -76,34 +67,8 @@ class Settings:
             raise ValueError("AUDIO_WORKER_MAX_RESPONSE_BYTES não pode exceder 50 MB.")
 
         if self.app_env == "production":
-            required = {
-                "AUDIO_WORKER_URL": self.audio_worker_url,
-                "AUDIO_WORKER_TOKEN": self.audio_worker_token,
-                "RUNPOD_API_KEY": self.runpod_api_key,
-                "API_SECRET_KEY": self.api_secret_key,
-            }
-            missing = [name for name, value in required.items() if not value]
-            if missing:
-                raise ValueError("Configurações obrigatórias ausentes: " + ", ".join(missing))
             if len(self.api_secret_key) < 32:
                 raise ValueError("API_SECRET_KEY deve possuir pelo menos 32 caracteres.")
-            if len(self.audio_worker_token) < 32:
-                raise ValueError("AUDIO_WORKER_TOKEN deve possuir pelo menos 32 caracteres.")
-            if len(self.runpod_api_key) < 16:
-                raise ValueError("RUNPOD_API_KEY deve possuir pelo menos 16 caracteres.")
-
-            parsed_url = urlparse(self.audio_worker_url)
-            if (
-                parsed_url.scheme != "https"
-                or not parsed_url.hostname
-                or parsed_url.username
-                or parsed_url.password
-                or parsed_url.query
-                or parsed_url.fragment
-            ):
-                raise ValueError(
-                    "AUDIO_WORKER_URL deve utilizar HTTPS, sem credenciais, query string ou fragmento."
-                )
 
 
 settings = Settings()
