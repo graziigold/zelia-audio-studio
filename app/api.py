@@ -33,8 +33,12 @@ WEB_DIR = PROJECT_DIR / "web"
 sys.path.insert(0, str(ENGINE_DIR))
 
 from app.catalog import CATALOG_VERSION, get_preset, list_presets, render_text
-from app.integrations.audio_worker import AudioWorkerError
 from voice_manager import get_voice, list_voices
+from tts_service import (
+    AudioGenerationBusyError,
+    AudioGenerationError,
+    generate_audio,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -160,11 +164,6 @@ def generate(voice_id: str, text: str) -> FileResponse:
         )
 
     try:
-        from tts_service import (
-            AudioGenerationBusyError,
-            generate_audio,
-        )
-
         output_path = generate_audio(
             voice_id=voice_id,
             text=text.strip(),
@@ -183,7 +182,7 @@ def generate(voice_id: str, text: str) -> FileResponse:
             headers={"Retry-After": "2"},
         ) from None
 
-    except AudioWorkerError:
+    except AudioGenerationError:
         raise HTTPException(
             status_code=503,
             detail="Serviço de áudio indisponível no momento.",
