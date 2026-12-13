@@ -4,10 +4,9 @@ from uuid import uuid4
 from threading import BoundedSemaphore
 
 from app.core.config import settings
-from voice_manager import get_authorized_voice, get_reference_audio
+from voice_manager import GENERATED_DIR, get_authorized_voice, get_reference_audio
 from workers.qwen_worker.model import generate_audio as run_qwen
 
-GENERATED_DIR = Path("/tmp/zelia-audio/generated")
 _generation_semaphore = BoundedSemaphore(value=1)
 
 
