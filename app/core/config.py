@@ -1,7 +1,6 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
@@ -40,31 +39,6 @@ class Settings:
             raise ValueError("GEOAPIFY_PLACES_RADIUS_METERS deve estar entre 100 e 5000.")
         if self.app_env not in {"development", "testing", "production"}:
             raise ValueError("APP_ENV inválido.")
-
-        positive_values = {
-            "AUDIO_WORKER_CONNECT_TIMEOUT_SECONDS": self.audio_worker_connect_timeout_seconds,
-            "AUDIO_WORKER_READ_TIMEOUT_SECONDS": self.audio_worker_read_timeout_seconds,
-            "AUDIO_WORKER_WRITE_TIMEOUT_SECONDS": self.audio_worker_write_timeout_seconds,
-            "AUDIO_WORKER_MAX_UPLOAD_BYTES": self.audio_worker_max_upload_bytes,
-            "AUDIO_WORKER_MAX_RESPONSE_BYTES": self.audio_worker_max_response_bytes,
-        }
-        invalid = [name for name, value in positive_values.items() if value <= 0]
-        if invalid:
-            raise ValueError("Configurações devem ser maiores que zero: " + ", ".join(invalid))
-
-        timeout_limits = {
-            "AUDIO_WORKER_CONNECT_TIMEOUT_SECONDS": (1, 30),
-            "AUDIO_WORKER_READ_TIMEOUT_SECONDS": (1, 120),
-            "AUDIO_WORKER_WRITE_TIMEOUT_SECONDS": (1, 120),
-        }
-        for name, (minimum, maximum) in timeout_limits.items():
-            if not minimum <= positive_values[name] <= maximum:
-                raise ValueError(f"{name} deve estar entre {minimum} e {maximum}.")
-
-        if self.audio_worker_max_upload_bytes > 10 * 1024 * 1024:
-            raise ValueError("AUDIO_WORKER_MAX_UPLOAD_BYTES não pode exceder 10 MB.")
-        if self.audio_worker_max_response_bytes > 50 * 1024 * 1024:
-            raise ValueError("AUDIO_WORKER_MAX_RESPONSE_BYTES não pode exceder 50 MB.")
 
         if self.app_env == "production":
             if len(self.api_secret_key) < 32:
