@@ -19,6 +19,23 @@ def client(monkeypatch):
         yield test_client
 
 
+
+def test_production_requires_auth_even_for_loopback(monkeypatch):
+    class ProductionSettings:
+        app_env = "production"
+        api_secret_key = "test-secret"
+
+        def validate(self):
+            pass
+
+    monkeypatch.setattr(api_module, "settings", ProductionSettings())
+
+    with TestClient(api_module.app, client=("127.0.0.1", 12345)) as test_client:
+        response = test_client.get("/api/presets")
+
+    assert response.status_code == 401
+
+
 def test_api_rejects_missing_token(client):
     response = client.get("/api/presets")
     assert response.status_code == 401
