@@ -24,7 +24,7 @@ O gateway Load Balancer do RunPod exige Authorization: Bearer <RUNPOD_API_KEY>. 
 | POST | /api/generate | Geração por texto |
 | POST | /api/location-context | Contexto geográfico |
 
-Todas as rotas /api/* exigem Bearer token, exceto chamadas locais de loopback no desenvolvimento.
+Todas as rotas /api/* exigem autenticação em produção. Após o gateway RunPod validar o Bearer token, a aplicação principal envia X-Audio-Studio-Key para autenticação interna. O serviço também aceita Bearer token diretamente para desenvolvimento e testes. Apenas chamadas locais de loopback em ambiente development/testing dispensam autenticação.
 
 ## Imagem Serverless
 
