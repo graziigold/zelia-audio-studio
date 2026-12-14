@@ -10,13 +10,14 @@ Backend de geração de áudio contextual integrado à aplicação principal da 
 - Persistência: Network Volume do Runpod para cache Hugging Face, catálogo de vozes e áudios de referência.
 - WAVs gerados: arquivos temporários em /tmp/zelia-audio/generated, removidos após a resposta HTTP.
 
-A ZELIA principal chama /api/presets e /api/generate-preset com Authorization: Bearer <API_SECRET_KEY>. O valor AUDIO_STUDIO_API_KEY da aplicação principal deve corresponder ao API_SECRET_KEY deste serviço.
+O gateway Load Balancer do RunPod exige Authorization: Bearer <RUNPOD_API_KEY>. A aplicação principal também envia X-Audio-Studio-Key, que deve corresponder ao API_SECRET_KEY deste serviço. O segredo RunPod fica somente na aplicação principal; não configure RUNPOD_API_KEY no container.
 
 ## Endpoints
 
 | Método | Rota | Uso |
 |---|---|---|
-| GET | /health | Health check sem autenticação |
+| GET | /ping | Health check exigido pelo RunPod Load Balancer (sem autenticação) |
+| GET | /health | Health check alternativo sem autenticação |
 | GET | /api/voices | Vozes autorizadas |
 | GET | /api/presets | Catálogo dos 16 presets |
 | POST | /api/generate-preset | Geração por preset |
