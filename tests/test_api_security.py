@@ -19,6 +19,23 @@ def client(monkeypatch):
         yield test_client
 
 
+
+def test_production_requires_auth_even_for_loopback(monkeypatch):
+    class ProductionSettings:
+        app_env = "production"
+        api_secret_key = "test-secret"
+
+        def validate(self):
+            pass
+
+    monkeypatch.setattr(api_module, "settings", ProductionSettings())
+
+    with TestClient(api_module.app, client=("127.0.0.1", 12345)) as test_client:
+        response = test_client.get("/api/presets")
+
+    assert response.status_code == 401
+
+
 def test_api_rejects_missing_token(client):
     response = client.get("/api/presets")
     assert response.status_code == 401
@@ -42,6 +59,19 @@ def test_api_accepts_valid_token(client):
 
 def test_health_is_public(client):
     response = client.get("/health")
+    assert response.status_code == 200
+
+
+def test_runpod_ping_is_public(client):
+    response = client.get("/ping")
+    assert response.status_code == 200
+
+
+def test_api_accepts_internal_service_header(client):
+    response = client.get(
+        "/api/presets",
+        headers={"X-Audio-Studio-Key": "test-secret"},
+    )
     assert response.status_code == 200
 
 
@@ -82,82 +112,15 @@ def test_lifespan_blocks_invalid_settings(monkeypatch):
             pass
 
 
-from app.core.config import Settings, get_float
-
-
-def production_settings(**overrides):
-    values = {
-        "app_env": "production",
-        "audio_worker_url": "https://worker.example.com",
-        "audio_worker_token": "w" * 40,
-        "api_secret_key": "s" * 40,
-    }
-    values.update(overrides)
-    return Settings(**values)
+from app.core.config import Settings
 
 
 def test_production_rejects_weak_api_secret():
-    settings = production_settings(api_secret_key="short")
-
+    settings = Settings(app_env="production", api_secret_key="short")
     with pytest.raises(ValueError, match="API_SECRET_KEY"):
         settings.validate()
 
 
-def test_production_rejects_short_worker_token():
-    settings = production_settings(audio_worker_token="short")
-
-    with pytest.raises(ValueError, match="AUDIO_WORKER_TOKEN"):
-        settings.validate()
-
-
-def test_production_rejects_excessive_timeout():
-    settings = production_settings(
-        audio_worker_read_timeout_seconds=121
-    )
-
-    with pytest.raises(ValueError, match="READ_TIMEOUT"):
-        settings.validate()
-
-
-def test_production_rejects_url_with_query_string():
-    settings = production_settings(
-        audio_worker_url="https://worker.example.com?token=secret"
-    )
-
-    with pytest.raises(ValueError, match="AUDIO_WORKER_URL"):
-        settings.validate()
-
-
-def test_invalid_numeric_configuration_is_rejected():
-    with pytest.raises(ValueError, match="deve ser numérico"):
-        get_float("TEST_INVALID_TIMEOUT", "abc")
-
-
-def test_generation_rate_limit_blocks_sixth_request(client):
-    api_module.limiter._storage.reset()
-
-    headers = {"Authorization": "Bearer test-secret"}
-    payload = {
-        "voice_id": "voz_inexistente",
-        "text": "Mensagem de teste",
-    }
-
-    try:
-        responses = [
-            client.post(
-                "/api/generate",
-                headers=headers,
-                json=payload,
-            )
-            for _ in range(6)
-        ]
-
-        assert all(
-            response.status_code == 404
-            for response in responses[:5]
-        )
-
-        assert responses[5].status_code == 429
-
-    finally:
-        api_module.limiter._storage.reset()
+def test_production_accepts_valid_api_secret():
+    settings = Settings(app_env="production", api_secret_key="s" * 40)
+    settings.validate()

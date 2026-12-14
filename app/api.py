@@ -1,4 +1,4 @@
-"""API local independente do ZELIA Audio Studio."""
+"""API de áudio integrada à aplicação principal da ZELIA."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -28,13 +27,16 @@ from app.services.dynamic_context import DynamicContextBuilder
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 ENGINE_DIR = PROJECT_DIR / "engine"
-WEB_DIR = PROJECT_DIR / "web"
 
 sys.path.insert(0, str(ENGINE_DIR))
 
 from app.catalog import CATALOG_VERSION, get_preset, list_presets, render_text
-from app.integrations.audio_worker import AudioWorkerError
 from voice_manager import get_voice, list_voices
+from tts_service import (
+    AudioGenerationBusyError,
+    AudioGenerationError,
+    generate_audio,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -50,7 +52,7 @@ limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(
     title="ZELIA Audio Studio",
     version="1.0.0",
-    description="Ambiente local independente para testes de voz e mensagens da ZELIA.",
+    description="Serviço integrado de áudio contextual da ZELIA.",
     lifespan=lifespan,
 )
 
@@ -75,7 +77,10 @@ async def authenticate_api(request: Request, call_next):
         except ValueError:
             is_loopback = False
 
-        if not is_loopback:
+        # Em produção, nunca confie no IP do peer para dispensar autenticação:
+        # proxies/gateways podem fazer a conexão upstream parecer local.
+        is_production = getattr(settings, "app_env", "development") == "production"
+        if is_production or not is_loopback:
             secret = settings.api_secret_key
 
             if not secret:
@@ -84,10 +89,15 @@ async def authenticate_api(request: Request, call_next):
                     content={"detail": "Autenticação da API não configurada."},
                 )
 
-            expected = f"Bearer {secret}"
-            received = request.headers.get("authorization", "")
+            expected = secret
+            received = request.headers.get("x-audio-studio-key", "")
+            bearer_received = request.headers.get("authorization", "")
+            authenticated = (
+                hmac.compare_digest(received, expected)
+                or hmac.compare_digest(bearer_received, f"Bearer {expected}")
+            )
 
-            if not hmac.compare_digest(received, expected):
+            if not authenticated:
                 return JSONResponse(
                     status_code=401,
                     content={"detail": "Não autorizado."},
@@ -160,11 +170,6 @@ def generate(voice_id: str, text: str) -> FileResponse:
         )
 
     try:
-        from tts_service import (
-            AudioGenerationBusyError,
-            generate_audio,
-        )
-
         output_path = generate_audio(
             voice_id=voice_id,
             text=text.strip(),
@@ -183,7 +188,7 @@ def generate(voice_id: str, text: str) -> FileResponse:
             headers={"Retry-After": "2"},
         ) from None
 
-    except AudioWorkerError:
+    except AudioGenerationError:
         raise HTTPException(
             status_code=503,
             detail="Serviço de áudio indisponível no momento.",
@@ -305,6 +310,7 @@ def generate_preset(request: Request, payload: PresetGenerateRequest) -> FileRes
     return generate(payload.voice_id, text)
 
 
+@app.get("/ping")
 @app.get("/health")
 def health() -> dict[str, str]:
     return {
@@ -313,8 +319,10 @@ def health() -> dict[str, str]:
     }
 
 
-app.mount(
-    "/",
-    StaticFiles(directory=str(WEB_DIR), html=True),
-    name="audio-studio",
-)
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "service": "ZELIA Audio Studio",
+        "status": "ok",
+        "health": "/health",
+    }
