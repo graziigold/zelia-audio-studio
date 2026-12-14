@@ -86,10 +86,15 @@ async def authenticate_api(request: Request, call_next):
                     content={"detail": "Autenticação da API não configurada."},
                 )
 
-            expected = f"Bearer {secret}"
-            received = request.headers.get("authorization", "")
+            expected = secret
+            received = request.headers.get("x-audio-studio-key", "")
+            bearer_received = request.headers.get("authorization", "")
+            authenticated = (
+                hmac.compare_digest(received, expected)
+                or hmac.compare_digest(bearer_received, f"Bearer {expected}")
+            )
 
-            if not hmac.compare_digest(received, expected):
+            if not authenticated:
                 return JSONResponse(
                     status_code=401,
                     content={"detail": "Não autorizado."},
@@ -302,6 +307,7 @@ def generate_preset(request: Request, payload: PresetGenerateRequest) -> FileRes
     return generate(payload.voice_id, text)
 
 
+@app.get("/ping")
 @app.get("/health")
 def health() -> dict[str, str]:
     return {
