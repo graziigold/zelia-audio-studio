@@ -77,7 +77,10 @@ async def authenticate_api(request: Request, call_next):
         except ValueError:
             is_loopback = False
 
-        if not is_loopback:
+        # Em produção, nunca confie no IP do peer para dispensar autenticação:
+        # proxies/gateways podem fazer a conexão upstream parecer local.
+        is_production = getattr(settings, "app_env", "development") == "production"
+        if is_production or not is_loopback:
             secret = settings.api_secret_key
 
             if not secret:
