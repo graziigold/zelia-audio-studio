@@ -26,6 +26,18 @@ O gateway Load Balancer do RunPod exige Authorization: Bearer <RUNPOD_API_KEY>. 
 
 Todas as rotas /api/* exigem autenticação em produção. Após o gateway RunPod validar o Bearer token, a aplicação principal envia X-Audio-Studio-Key para autenticação interna. O serviço também aceita Bearer token diretamente para desenvolvimento e testes. Apenas chamadas locais de loopback em ambiente development/testing dispensam autenticação.
 
+## Configuração do template RunPod Serverless Load Balancer
+
+A imagem usa a porta HTTP **8002**. O template do endpoint deve expor exatamente `8002/http` e definir:
+
+- `PORT=8002`
+- `PORT_HEALTH=8002`
+- `HEALTH_CHECK_PATH=/ping`
+
+O health check deve usar HTTP na porta 8002 e caminho `/ping`. A aplicação escuta em `0.0.0.0:8002`; o endpoint só deve receber tráfego quando `GET /ping` retornar HTTP 200. Não use a porta 80 com esta imagem sem alterar conjuntamente as variáveis e a porta exposta no Dockerfile.
+
+Monte o Network Volume em `/runpod-volume`. Mantenha o endpoint com workers mínimos em zero enquanto não estiver em uso para evitar custo de GPU.
+
 ## Imagem Serverless
 
 Dockerfile.serverless instala dependências da API e do Qwen e copia app/, engine/ e workers/. A interface web independente não é copiada nem servida.
