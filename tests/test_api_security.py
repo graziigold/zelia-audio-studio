@@ -45,6 +45,19 @@ def test_health_is_public(client):
     assert response.status_code == 200
 
 
+def test_runpod_ping_is_public(client):
+    response = client.get("/ping")
+    assert response.status_code == 200
+
+
+def test_api_accepts_internal_service_header(client):
+    response = client.get(
+        "/api/presets",
+        headers={"X-Audio-Studio-Key": "test-secret"},
+    )
+    assert response.status_code == 200
+
+
 def test_lifespan_validates_settings(monkeypatch):
     calls = []
 
